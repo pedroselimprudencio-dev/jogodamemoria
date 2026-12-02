@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jogo da Memória</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: purple;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .container { width: 100%; max-width: 460px; }
+    h1 { text-align: center; margin-bottom: 12px; font-size: 1.75rem; }
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    #restart {
+      background: red;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #restart:hover { background: yellow; }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(4, 100px);
+      justify content: center;
+      gap: 10px;
+    }
+    .card {
+      width: 100px;
+      height: 100px;
+      cursor: pointer;
+      perspective: 800px;
+    }
+    .card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      -webkit-transform-style: preserve-3d;
+      transition: transform 0.4s ease;
+    }
+    .card.flipped .card-inner,
+    .card.matched .card-inner {
+      transform: rotateY(180deg);
+    }
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      font-size: 2rem;
+      user-select: none;
+    }
+    .front {
+      background: #1e293b;
+      border: 2px solid #334155;
+      color: #94a3b8;
+      font-size: 1.4rem;
+    }
+    .back {
+      background: #f8fafc;
+      transform: rotateY(180deg);
+    }
+    .card.matched .back {
+      background: #dcfce7;
+      outline: 2px solid #22c55e;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Jogo da Memória</h1>
+    <div class="hud">
+      <span>Tentativas: <strong id="moves">0</strong></span>
+      <button id="restart" type="button">Reiniciar</button>
+    </div>
+    <section id="board" class="board"></section>
+  </main>
+
+   <script>
+    const symbols = [
+      "../memory-game/img/carta1.png",
+      "../memory-game/img/carta2.png",
+      "../memory-game/img/carta3.png",
+      "../memory-game/img/carta4.png",
+      "../memory-game/img/carta5.png",
+      "../memory-game/img/carta6.png"
+    ];
+
+    const sounds = {
+     flip: new Audio("../audio/smw_hit_while_flying.wav"),
+     match: new Audio("../audio/smw_coin.wav"),
+     error: new Audio("../audio/smw_pipe.wav"),
+     win: new Audio("../audio/smw_castle_clear.wav")
+   };
+
+
+    function playSound(sound) {
+      if (!sound) return;
+      sound.currentTime = 0;
+      sound.play().catch((err) => console.log("Áudio não carregado:", err));
+    }
+
+    const board = document.getElementById("board");
+    const movesEl = document.getElementById("moves");
+    const restartBtn = document.getElementById("restart");
+
+    let firstCard = null;
+    let secondCard = null;
+    let lockBoard = false;
+    let moves = 0;
+    let matchedPairs = 0;
+
+    function shuffle(array) {
+      const copy = [...array];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function createCard(symbol) {
+      const card = document.createElement("div");
+      card.className = "card";
+      card.dataset.symbol = symbol;
+      card.innerHTML = `
+        <div class="card-inner">
+          <div class="face front">?</div>
+          <div class="face back">
+            <img src="${symbol}" alt="Carta" />
+          </div>
+        </div>
+      `;
+      card.addEventListener("click", () => handleFlip(card));
+      return card;
+    }
+
+    function handleFlip(card) {
+      if (lockBoard || card === firstCard || card.classList.contains("matched")) return;
+
+      card.classList.add("flipped");
+      playSound(sounds.flip);
+
+      if (!firstCard) {
+        firstCard = card;
+        return;
+      }
+
+      secondCard = card;
+      lockBoard = true;
+      moves += 1;
+      movesEl.textContent = moves;
+      checkMatch();
+    }
+
+    function checkMatch() {
+      if (firstCard.dataset.symbol === secondCard.dataset.symbol) {
+        firstCard.classList.add("matched");
+        secondCard.classList.add("matched");
+        matchedPairs += 1;
+        resetTurn();
+
+        if (matchedPairs === symbols.length) {
+          playSound(sounds.win);
+          setTimeout(() => alert(`Parabéns! Você venceu em ${moves} tentativas.`), 300);
+        } else {
+          playSound(sounds.match);
+        }
+      } else {
+        playSound(sounds.error);
+        setTimeout(() => {
+          firstCard.classList.remove("flipped");
+          secondCard.classList.remove("flipped");
+          resetTurn();
+        }, 800);
+      }
+    }
+
+    function resetTurn() {
+      [firstCard, secondCard] = [null, null];
+      lockBoard = false;
+    }
+
+    function initGame() {
+      board.innerHTML = "";
+      firstCard = null;
+      secondCard = null;
+      lockBoard = false;
+      moves = 0;
+      matchedPairs = 0;
+      movesEl.textContent = "0";
+      const deck = shuffle([...symbols, ...symbols]);
+      deck.forEach((symbol) => board.appendChild(createCard(symbol)));
+    }
+
+    restartBtn.addEventListener("click", initGame);
+    initGame();
+  </script>
+
+  </script>
+</body>
+</html>
